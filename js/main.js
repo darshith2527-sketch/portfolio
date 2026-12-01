@@ -108,6 +108,7 @@
    * The filter is only attached while animating, so it costs nothing at rest. */
   var svgNS = 'http://www.w3.org/2000/svg', dzSvg = null, dzCount = 0;
   function dissolver(el) {
+    if (window.TextGL && TextGL.has(el)) return TextGL.control(el);
     if (!dzSvg) {
       dzSvg = document.createElementNS(svgNS, 'svg');
       dzSvg.setAttribute('aria-hidden', 'true');
@@ -174,6 +175,7 @@
   if (finePointer && !reduced && hasGsap) {
     root.style.setProperty('--noise', 'url(' + noiseTile(192) + ')');
     document.querySelectorAll('.hero-name, .skill-word, .stack-list li, .foot-word').forEach(function (el) {
+      if (el.classList.contains('gltext')) return;
       el.classList.add('disrupt');
       var st = { r: 0 }, tw = null, tile = 192;
       function setR() { el.style.setProperty('--r', st.r.toFixed(1) + 'px'); }
@@ -329,7 +331,7 @@
       }
     }
 
-    ScrollTrigger.addEventListener('refresh', function () { window.dispatchEvent(new Event('portfolio:layout')); });
+    ScrollTrigger.addEventListener('refresh', function () { window.dispatchEvent(new Event('portfolio:layout')); if (window.TextGL) TextGL.refresh(); });
     ScrollTrigger.refresh();
   }
 })();

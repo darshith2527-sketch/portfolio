@@ -122,6 +122,10 @@ main, .site-footer { position: relative; z-index: 1; }
 }
 @media (prefers-reduced-motion: reduce) { .grain { animation: none; } }
 
+/* WebGL type layer: words are drawn on the GPU over their transparent DOM text */
+#gltext { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 2; pointer-events: none; }
+.gltext { color: transparent !important; text-shadow: none !important; }
+
 /* Hover disruption: type breaks into grain around the cursor */
 .disrupt { --mx: -999px; --my: -999px; --r: 0px; --nx: 0px; --ny: 0px; }
 .disrupt.is-hover {
