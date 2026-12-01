@@ -146,6 +146,58 @@
     };
   }
 
+  /* ---------- Hover disruption (the reference's "eaten by grain" type) ----------
+   * Around the cursor the type is masked by a clumpy grain texture, so it breaks
+   * into specks and chunks; away from the cursor it stays solid. CSS mask only. */
+  function noiseTile(size) {
+    var c = document.createElement('canvas'); c.width = c.height = size;
+    var x = c.getContext('2d'), d = x.createImageData(size, size);
+    var g = 12, grid = [];
+    for (var i = 0; i < (g + 1) * (g + 1); i++) grid.push(Math.random());
+    function lerp(a, b, t) { return a + (b - a) * t; }
+    function vnoise(px, py) {
+      var fx = px / size * g, fy = py / size * g, ix = Math.floor(fx), iy = Math.floor(fy);
+      var tx = fx - ix, ty = fy - iy; tx = tx * tx * (3 - 2 * tx); ty = ty * ty * (3 - 2 * ty);
+      var w = g + 1, i0 = (ix % g) + (iy % g) * w, i1 = ((ix + 1) % g) + (iy % g) * w,
+          i2 = (ix % g) + ((iy + 1) % g) * w, i3 = ((ix + 1) % g) + ((iy + 1) % g) * w;
+      return lerp(lerp(grid[i0], grid[i1], tx), lerp(grid[i2], grid[i3], tx), ty);
+    }
+    for (var y = 0; y < size; y++) for (var xx = 0; xx < size; xx++) {
+      var v = vnoise(xx, y) * .75 + Math.random() * .4;
+      var k = (y * size + xx) * 4;
+      d.data[k] = d.data[k + 1] = d.data[k + 2] = 0;
+      d.data[k + 3] = v > .62 ? 255 : 0;
+    }
+    x.putImageData(d, 0, 0);
+    return c.toDataURL('image/png');
+  }
+  if (finePointer && !reduced && hasGsap) {
+    root.style.setProperty('--noise', 'url(' + noiseTile(192) + ')');
+    document.querySelectorAll('.hero-name, .skill-word, .stack-list li, .foot-word').forEach(function (el) {
+      el.classList.add('disrupt');
+      var st = { r: 0 }, tw = null, tile = 192;
+      function setR() { el.style.setProperty('--r', st.r.toFixed(1) + 'px'); }
+      el.addEventListener('pointerenter', function () {
+        el.classList.add('is-hover');
+        if (tw) tw.kill();
+        var fs = parseFloat(getComputedStyle(el).fontSize);
+        tw = gsap.to(st, { r: Math.max(70, fs * .9), duration: .5, ease: 'power2.out', onUpdate: setR });
+      });
+      el.addEventListener('pointermove', function (e) {
+        var b = el.getBoundingClientRect();
+        el.style.setProperty('--mx', (e.clientX - b.left).toFixed(1) + 'px');
+        el.style.setProperty('--my', (e.clientY - b.top).toFixed(1) + 'px');
+        el.style.setProperty('--nx', (Math.random() * tile | 0) + 'px');
+        el.style.setProperty('--ny', (Math.random() * tile | 0) + 'px');
+      });
+      el.addEventListener('pointerleave', function () {
+        if (tw) tw.kill();
+        tw = gsap.to(st, { r: 0, duration: .7, ease: 'power2.inOut', onUpdate: setR,
+          onComplete: function () { el.classList.remove('is-hover'); } });
+      });
+    });
+  }
+
   /* ---------- Boot once fonts are ready ---------- */
   var fontsReady = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
   fontsReady.then(boot);

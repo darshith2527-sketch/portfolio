@@ -122,6 +122,24 @@ main, .site-footer { position: relative; z-index: 1; }
 }
 @media (prefers-reduced-motion: reduce) { .grain { animation: none; } }
 
+/* Hover disruption: type breaks into grain around the cursor */
+.disrupt { --mx: -999px; --my: -999px; --r: 0px; --nx: 0px; --ny: 0px; }
+.disrupt.is-hover {
+  -webkit-mask-image: radial-gradient(circle at var(--mx) var(--my), transparent 0, transparent calc(var(--r) * .3), #000 var(--r)), var(--noise);
+          mask-image: radial-gradient(circle at var(--mx) var(--my), transparent 0, transparent calc(var(--r) * .3), #000 var(--r)), var(--noise);
+  -webkit-mask-size: 100% 100%, 192px 192px;
+          mask-size: 100% 100%, 192px 192px;
+  -webkit-mask-repeat: no-repeat, repeat;
+          mask-repeat: no-repeat, repeat;
+  -webkit-mask-position: 0 0, var(--nx) var(--ny);
+          mask-position: 0 0, var(--nx) var(--ny);
+  -webkit-mask-composite: source-over;
+          mask-composite: add;
+}
+.stack-list li { display: table; margin-inline: auto; }
+.hero-name { justify-self: start; width: fit-content; }
+.foot-word { width: fit-content; }
+
 /* Intro loader (failsafe: hides itself after 5s even if scripts fail) */
 .loader {
   position: fixed; inset: 0; z-index: 40;
