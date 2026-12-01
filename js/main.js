@@ -8,6 +8,20 @@
   var finePointer = window.matchMedia('(pointer: fine)').matches;
   var hasGsap = !!window.gsap;
 
+  /* ---------- Film grain tile (generated once, animated by CSS) ---------- */
+  (function () {
+    var g = document.querySelector('.grain');
+    if (!g) return;
+    var c = document.createElement('canvas'); c.width = c.height = 180;
+    var x = c.getContext('2d'), d = x.createImageData(180, 180);
+    for (var i = 0; i < d.data.length; i += 4) {
+      var v = Math.random() * 255 | 0;
+      d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255;
+    }
+    x.putImageData(d, 0, 0);
+    g.style.backgroundImage = 'url(' + c.toDataURL('image/png') + ')';
+  })();
+
   var yearEl = document.getElementById('year');
   if (yearEl) yearEl.textContent = new Date().getFullYear();
 
@@ -199,6 +213,7 @@
       }
     }
 
+    ScrollTrigger.addEventListener('refresh', function () { window.dispatchEvent(new Event('portfolio:layout')); });
     ScrollTrigger.refresh();
   }
 })();
