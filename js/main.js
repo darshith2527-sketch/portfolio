@@ -1,6 +1,6 @@
 /*
- * Interactions: smooth scroll, line/char reveals, cursor-following glitch slices,
- * thumbnail previews, showreel pill, achievements list.
+ * Interactions: smooth scroll, gentle reveals, thumbnail previews,
+ * showreel pill, achievements list.
  */
 (function () {
   var root = document.documentElement;
@@ -8,8 +8,19 @@
   var finePointer = window.matchMedia('(pointer: fine)').matches;
   var hasGsap = !!window.gsap;
 
-  // Grainy text filters: desktop only (they are expensive on phones)
-  if (!reduced && window.innerWidth >= 1024) root.setAttribute('data-text-filters', 'on');
+  /* ---------- Film grain tile (generated once, animated by CSS) ---------- */
+  (function () {
+    var g = document.querySelector('.grain');
+    if (!g) return;
+    var c = document.createElement('canvas'); c.width = c.height = 180;
+    var x = c.getContext('2d'), d = x.createImageData(180, 180);
+    for (var i = 0; i < d.data.length; i += 4) {
+      var v = Math.random() * 255 | 0;
+      d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255;
+    }
+    x.putImageData(d, 0, 0);
+    g.style.backgroundImage = 'url(' + c.toDataURL('image/png') + ')';
+  })();
 
   var yearEl = document.getElementById('year');
   if (yearEl) yearEl.textContent = new Date().getFullYear();
@@ -27,70 +38,11 @@
   renderList('ach-list', window.ACHIEVEMENTS);
   renderList('now-list', window.NOW);
 
-  /* ---------- Fit text to width ---------- */
-  function fit() {
-    document.querySelectorAll('[data-fit]').forEach(function (el) {
-      var cs = getComputedStyle(el);
-      var avail = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-      el.style.fontSize = '100px';
-      var target = el.querySelector('.g-base') || el;
-      var range = document.createRange();
-      range.selectNodeContents(target);
-      var w = range.getBoundingClientRect().width;
-      if (w > 0) el.style.fontSize = (100 * avail / w) + 'px';
-    });
-  }
-
   /* ---------- Rolling links ---------- */
   document.querySelectorAll('[data-roll]').forEach(function (a) {
     var txt = a.textContent.trim();
     a.innerHTML = '<span class="roll-in" data-text="' + esc(txt) + '">' + esc(txt) + '</span>';
   });
-
-  /* ---------- Glitch slices ---------- */
-  var glitches = [].slice.call(document.querySelectorAll('.glitch'));
-  glitches.forEach(function (g) {
-    var html = g.innerHTML;
-    g.innerHTML = '<span class="g-base">' + html + '</span><span class="g-slice" aria-hidden="true">' + html + '</span>';
-  });
-
-  /* ---------- Split chars for skill words ---------- */
-  document.querySelectorAll('[data-chars] .g-base').forEach(function (base) {
-    var out = '';
-    base.childNodes.forEach(function (n) {
-      if (n.nodeType === 3) {
-        n.textContent.trim().split('').forEach(function (c) {
-          out += c === ' ' ? ' ' : '<span class="char">' + esc(c) + '</span>';
-        });
-      } else if (n.nodeName === 'BR') out += '<br>';
-    });
-    base.innerHTML = out;
-  });
-
-  if (finePointer && !reduced) {
-    glitches.forEach(function (g) {
-      var state = { w: 0, tw: 0, raf: 0 };
-      function tick() {
-        state.w += (state.tw - state.w) * .18;
-        g.style.setProperty('--gw', state.w.toFixed(2) + 'px');
-        if (state.tw === 0 && state.w < .5) { g.classList.remove('is-cut'); state.raf = 0; return; }
-        state.raf = requestAnimationFrame(tick);
-      }
-      g.addEventListener('pointermove', function (e) {
-        var r = g.getBoundingClientRect();
-        var fs = parseFloat(getComputedStyle(g).fontSize);
-        g.style.setProperty('--gx', (e.clientX - r.left).toFixed(1) + 'px');
-        g.style.setProperty('--gy', ((Math.random() - .5) * fs * .12).toFixed(1) + 'px');
-        state.tw = fs * (.05 + Math.random() * .06);
-        g.classList.add('is-cut');
-        if (!state.raf) state.raf = requestAnimationFrame(tick);
-      });
-      g.addEventListener('pointerleave', function () {
-        state.tw = 0;
-        if (!state.raf) state.raf = requestAnimationFrame(tick);
-      });
-    });
-  }
 
   /* ---------- Line splitting ---------- */
   function splitLines(el) {
@@ -151,12 +103,108 @@
   window.addEventListener('scroll', onScroll, { passive: true });
   onScroll();
 
+  /* ---------- Grain dissolve (like the reference's big-type reveals) ----------
+   * Each element gets its own SVG filter: fractal noise thresholded by `progress`.
+   * The filter is only attached while animating, so it costs nothing at rest. */
+  var svgNS = 'http://www.w3.org/2000/svg', dzSvg = null, dzCount = 0;
+  function dissolver(el) {
+    if (window.TextGL && TextGL.has(el)) return TextGL.control(el);
+    if (!dzSvg) {
+      dzSvg = document.createElementNS(svgNS, 'svg');
+      dzSvg.setAttribute('aria-hidden', 'true');
+      dzSvg.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden';
+      document.body.appendChild(dzSvg);
+    }
+    var id = 'dz' + (++dzCount);
+    var f = document.createElementNS(svgNS, 'filter');
+    f.setAttribute('id', id);
+    f.setAttribute('x', '-5%'); f.setAttribute('y', '-10%');
+    f.setAttribute('width', '110%'); f.setAttribute('height', '120%');
+    f.innerHTML =
+      '<feTurbulence type="fractalNoise" baseFrequency="0.018" numOctaves="4" seed="' + (dzCount * 7) + '" result="n"/>' +
+      '<feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 0" result="m"/>' +
+      '<feComposite in="SourceGraphic" in2="m" operator="in"/>';
+    dzSvg.appendChild(f);
+    var cm = f.querySelector('feColorMatrix');
+    var state = { p: el.dataset.dzStart === '1' ? 1 : 0, tween: null };
+    function apply(p) {
+      if (p >= 1) { el.style.filter = ''; el.style.visibility = ''; return; }
+      if (p <= 0) { el.style.filter = ''; el.style.visibility = 'hidden'; return; }
+      // noise alpha sits roughly in .25–.75; sweep the threshold across it
+      var t = .78 - p * .6, A = 16;
+      cm.setAttribute('values', '0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 ' + A + ' ' + (-A * t).toFixed(3));
+      el.style.visibility = '';
+      el.style.filter = 'url(#' + id + ')';
+    }
+    apply(state.p);
+    return {
+      to: function (target, dur, delay) {
+        if (state.tween) state.tween.kill();
+        state.tween = gsap.to(state, { p: target, duration: dur || 1.1, delay: delay || 0, ease: target ? 'power2.out' : 'power2.in', onUpdate: function () { apply(state.p); } });
+        return state.tween;
+      },
+      set: function (p) { if (state.tween) state.tween.kill(); state.p = p; apply(p); }
+    };
+  }
+
+  /* ---------- Hover disruption (the reference's "eaten by grain" type) ----------
+   * Around the cursor the type is masked by a clumpy grain texture, so it breaks
+   * into specks and chunks; away from the cursor it stays solid. CSS mask only. */
+  function noiseTile(size) {
+    var c = document.createElement('canvas'); c.width = c.height = size;
+    var x = c.getContext('2d'), d = x.createImageData(size, size);
+    var g = 12, grid = [];
+    for (var i = 0; i < (g + 1) * (g + 1); i++) grid.push(Math.random());
+    function lerp(a, b, t) { return a + (b - a) * t; }
+    function vnoise(px, py) {
+      var fx = px / size * g, fy = py / size * g, ix = Math.floor(fx), iy = Math.floor(fy);
+      var tx = fx - ix, ty = fy - iy; tx = tx * tx * (3 - 2 * tx); ty = ty * ty * (3 - 2 * ty);
+      var w = g + 1, i0 = (ix % g) + (iy % g) * w, i1 = ((ix + 1) % g) + (iy % g) * w,
+          i2 = (ix % g) + ((iy + 1) % g) * w, i3 = ((ix + 1) % g) + ((iy + 1) % g) * w;
+      return lerp(lerp(grid[i0], grid[i1], tx), lerp(grid[i2], grid[i3], tx), ty);
+    }
+    for (var y = 0; y < size; y++) for (var xx = 0; xx < size; xx++) {
+      var v = vnoise(xx, y) * .75 + Math.random() * .4;
+      var k = (y * size + xx) * 4;
+      d.data[k] = d.data[k + 1] = d.data[k + 2] = 0;
+      d.data[k + 3] = v > .62 ? 255 : 0;
+    }
+    x.putImageData(d, 0, 0);
+    return c.toDataURL('image/png');
+  }
+  if (finePointer && !reduced && hasGsap) {
+    root.style.setProperty('--noise', 'url(' + noiseTile(192) + ')');
+    document.querySelectorAll('.hero-name, .skill-word, .stack-list li, .foot-word').forEach(function (el) {
+      if (el.classList.contains('gltext')) return;
+      el.classList.add('disrupt');
+      var st = { r: 0 }, tw = null, tile = 192;
+      function setR() { el.style.setProperty('--r', st.r.toFixed(1) + 'px'); }
+      el.addEventListener('pointerenter', function () {
+        el.classList.add('is-hover');
+        if (tw) tw.kill();
+        var fs = parseFloat(getComputedStyle(el).fontSize);
+        tw = gsap.to(st, { r: Math.max(70, fs * .9), duration: .5, ease: 'power2.out', onUpdate: setR });
+      });
+      el.addEventListener('pointermove', function (e) {
+        var b = el.getBoundingClientRect();
+        el.style.setProperty('--mx', (e.clientX - b.left).toFixed(1) + 'px');
+        el.style.setProperty('--my', (e.clientY - b.top).toFixed(1) + 'px');
+        el.style.setProperty('--nx', (Math.random() * tile | 0) + 'px');
+        el.style.setProperty('--ny', (Math.random() * tile | 0) + 'px');
+      });
+      el.addEventListener('pointerleave', function () {
+        if (tw) tw.kill();
+        tw = gsap.to(st, { r: 0, duration: .7, ease: 'power2.inOut', onUpdate: setR,
+          onComplete: function () { el.classList.remove('is-hover'); } });
+      });
+    });
+  }
+
   /* ---------- Boot once fonts are ready ---------- */
   var fontsReady = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
   fontsReady.then(boot);
 
   function boot() {
-    fit();
     var splits = [].slice.call(document.querySelectorAll('[data-split]'));
     splits.forEach(splitLines);
 
@@ -164,7 +212,6 @@
     window.addEventListener('resize', function () {
       clearTimeout(resizeT);
       resizeT = setTimeout(function () {
-        fit();
         splits.forEach(splitLines);
         if (hasGsap) { gsap.set('.line', { yPercent: 0 }); ScrollTrigger.refresh(); }
       }, 200);
@@ -192,11 +239,22 @@
       });
     });
 
-    if (reduced) return;
+    var loader = document.querySelector('.loader');
+    if (reduced) { if (loader) loader.remove(); root.classList.add('is-loaded'); return; }
 
-    /* Intro: page fade + header */
-    gsap.from('.site-header > *', { opacity: 0, y: -10, duration: 1, ease: 'expo.out', stagger: .06, delay: .2, clearProps: 'opacity,transform' });
-    gsap.from('.hero-foot', { opacity: 0, duration: 1.2, delay: .6 });
+    /* Intro: counter → background fades in → name dissolves in from grain */
+    var heroName = dissolver(document.querySelector('.hero-name'));
+    gsap.set('.site-header > *, .hero-sub, .hero-foot', { opacity: 0 });
+    if (lenis) lenis.stop();
+    var count = { v: 0 }, countEl = loader && loader.querySelector('.loader-count');
+    var intro = gsap.timeline({ onComplete: function () { if (lenis) lenis.start(); } });
+    intro
+      .to(count, { v: 100, duration: 1.3, ease: 'power2.inOut', onUpdate: function () { if (countEl) countEl.textContent = String(Math.round(count.v)).padStart(3, '0'); } })
+      .to(loader, { opacity: 0, duration: .6, ease: 'power2.out', onComplete: function () { if (loader) loader.remove(); root.classList.add('is-loaded'); } })
+      .fromTo('#gl', { opacity: 0 }, { opacity: 1, duration: 1.4, ease: 'power2.out' }, '<')
+      .add(function () { heroName.to(1, 1.4); }, '-=.7')
+      .to('.site-header > *', { opacity: 1, duration: 1, ease: 'power2.out', stagger: .06, clearProps: 'opacity' }, '<.5')
+      .to('.hero-sub, .hero-foot', { opacity: 1, duration: 1, ease: 'power2.out', stagger: .1 }, '<.1');
 
     /* (SCROLL) letter wave */
     gsap.to('.scroll-cue span', {
@@ -216,28 +274,29 @@
       gsap.from(el, { opacity: 0, y: 12, duration: 1, ease: 'expo.out', scrollTrigger: { trigger: el, start: 'top bottom-=20' } });
     });
 
-    /* Skill words: char rise + slow parallax */
+    /* Skill panels: gentle fade up */
     gsap.utils.toArray('.skill').forEach(function (sk) {
-      var chars = sk.querySelectorAll('.char');
-      gsap.from(chars, {
-        yPercent: 100, opacity: 0, duration: 1.1, ease: 'expo.out', stagger: .025,
-        scrollTrigger: { trigger: sk, start: 'top 75%' }
-      });
-      gsap.fromTo(sk.querySelector('.skill-word'), { y: '-6vh' }, {
-        y: '10vh', ease: 'none',
-        scrollTrigger: { trigger: sk, start: 'top bottom', end: 'bottom top', scrub: true }
+      var word = dissolver(sk.querySelector('.skill-word'));
+      ScrollTrigger.create({
+        trigger: sk, start: 'top 70%', end: 'bottom 30%',
+        onEnter: function () { word.to(1, 1.1); },
+        onEnterBack: function () { word.to(1, 1.1); },
+        onLeave: function () { word.to(0, .7); },
+        onLeaveBack: function () { word.to(0, .7); }
       });
       gsap.from(sk.querySelectorAll('.thumb'), {
-        opacity: 0, y: 20, duration: .9, ease: 'expo.out', stagger: .05,
+        opacity: 0, y: 12, duration: 1, ease: 'power3.out', stagger: .05,
         scrollTrigger: { trigger: sk, start: 'top 55%' }
       });
     });
 
     /* Stack words: rise in */
     gsap.utils.toArray('.stack-list li').forEach(function (li) {
-      gsap.from(li, {
-        yPercent: 40, opacity: 0, duration: 1.2, ease: 'expo.out',
-        scrollTrigger: { trigger: li, start: 'top 92%' }
+      var d = dissolver(li);
+      gsap.set(li, { y: 40 });
+      ScrollTrigger.create({
+        trigger: li, start: 'top 92%', once: true,
+        onEnter: function () { d.to(1, 1.1); gsap.to(li, { y: 0, duration: 1.2, ease: 'power3.out' }); }
       });
     });
 
@@ -248,7 +307,12 @@
     });
 
     /* Footer word */
-    gsap.from('.foot-word', { yPercent: 30, opacity: 0, duration: 1.4, ease: 'expo.out', scrollTrigger: { trigger: '.foot-word', start: 'top 95%' } });
+    var footWord = dissolver(document.querySelector('.foot-word'));
+    ScrollTrigger.create({
+      trigger: '.foot-word', start: 'top 95%',
+      onEnter: function () { footWord.to(1, 1.3); },
+      onLeaveBack: function () { footWord.to(0, .6); }
+    });
 
     /* Showreel pill follows the cursor */
     var reel = document.getElementById('reel');
@@ -267,6 +331,7 @@
       }
     }
 
+    ScrollTrigger.addEventListener('refresh', function () { window.dispatchEvent(new Event('portfolio:layout')); if (window.TextGL) TextGL.refresh(); });
     ScrollTrigger.refresh();
   }
 })();
