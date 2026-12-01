@@ -122,6 +122,17 @@ main, .site-footer { position: relative; z-index: 1; }
 }
 @media (prefers-reduced-motion: reduce) { .grain { animation: none; } }
 
+/* Intro loader (failsafe: hides itself after 5s even if scripts fail) */
+.loader {
+  position: fixed; inset: 0; z-index: 40;
+  background: #000;
+  display: grid; place-items: center;
+  animation: loader-failsafe .4s 5s forwards;
+}
+html:not(.js) .loader { display: none; }
+.loader-count { color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+@keyframes loader-failsafe { to { opacity: 0; visibility: hidden; } }
+
 /* ---------- Type ---------- */
 .t-label { font-size: 1.2rem; line-height: 1.3rem; text-transform: uppercase; }
 .t-body  { font-size: 1.7rem; line-height: 1.8rem; text-transform: uppercase; }

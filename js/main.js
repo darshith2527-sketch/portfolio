@@ -103,6 +103,49 @@
   window.addEventListener('scroll', onScroll, { passive: true });
   onScroll();
 
+  /* ---------- Grain dissolve (like the reference's big-type reveals) ----------
+   * Each element gets its own SVG filter: fractal noise thresholded by `progress`.
+   * The filter is only attached while animating, so it costs nothing at rest. */
+  var svgNS = 'http://www.w3.org/2000/svg', dzSvg = null, dzCount = 0;
+  function dissolver(el) {
+    if (!dzSvg) {
+      dzSvg = document.createElementNS(svgNS, 'svg');
+      dzSvg.setAttribute('aria-hidden', 'true');
+      dzSvg.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden';
+      document.body.appendChild(dzSvg);
+    }
+    var id = 'dz' + (++dzCount);
+    var f = document.createElementNS(svgNS, 'filter');
+    f.setAttribute('id', id);
+    f.setAttribute('x', '-5%'); f.setAttribute('y', '-10%');
+    f.setAttribute('width', '110%'); f.setAttribute('height', '120%');
+    f.innerHTML =
+      '<feTurbulence type="fractalNoise" baseFrequency="0.018" numOctaves="4" seed="' + (dzCount * 7) + '" result="n"/>' +
+      '<feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 0" result="m"/>' +
+      '<feComposite in="SourceGraphic" in2="m" operator="in"/>';
+    dzSvg.appendChild(f);
+    var cm = f.querySelector('feColorMatrix');
+    var state = { p: el.dataset.dzStart === '1' ? 1 : 0, tween: null };
+    function apply(p) {
+      if (p >= 1) { el.style.filter = ''; el.style.visibility = ''; return; }
+      if (p <= 0) { el.style.filter = ''; el.style.visibility = 'hidden'; return; }
+      // noise alpha sits roughly in .25–.75; sweep the threshold across it
+      var t = .78 - p * .6, A = 16;
+      cm.setAttribute('values', '0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 ' + A + ' ' + (-A * t).toFixed(3));
+      el.style.visibility = '';
+      el.style.filter = 'url(#' + id + ')';
+    }
+    apply(state.p);
+    return {
+      to: function (target, dur, delay) {
+        if (state.tween) state.tween.kill();
+        state.tween = gsap.to(state, { p: target, duration: dur || 1.1, delay: delay || 0, ease: target ? 'power2.out' : 'power2.in', onUpdate: function () { apply(state.p); } });
+        return state.tween;
+      },
+      set: function (p) { if (state.tween) state.tween.kill(); state.p = p; apply(p); }
+    };
+  }
+
   /* ---------- Boot once fonts are ready ---------- */
   var fontsReady = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
   fontsReady.then(boot);
@@ -142,12 +185,22 @@
       });
     });
 
-    if (reduced) return;
+    var loader = document.querySelector('.loader');
+    if (reduced) { if (loader) loader.remove(); root.classList.add('is-loaded'); return; }
 
-    /* Intro: page fade + header */
-    gsap.from('.site-header > *', { opacity: 0, y: -10, duration: 1, ease: 'expo.out', stagger: .06, delay: .2, clearProps: 'opacity,transform' });
-    gsap.from('.hero-name, .hero-sub', { opacity: 0, y: 24, duration: 1.6, ease: 'power3.out', stagger: .12, delay: .15 });
-    gsap.from('.hero-foot', { opacity: 0, duration: 1.2, delay: .6 });
+    /* Intro: counter → background fades in → name dissolves in from grain */
+    var heroName = dissolver(document.querySelector('.hero-name'));
+    gsap.set('.site-header > *, .hero-sub, .hero-foot', { opacity: 0 });
+    if (lenis) lenis.stop();
+    var count = { v: 0 }, countEl = loader && loader.querySelector('.loader-count');
+    var intro = gsap.timeline({ onComplete: function () { if (lenis) lenis.start(); } });
+    intro
+      .to(count, { v: 100, duration: 1.3, ease: 'power2.inOut', onUpdate: function () { if (countEl) countEl.textContent = String(Math.round(count.v)).padStart(3, '0'); } })
+      .to(loader, { opacity: 0, duration: .6, ease: 'power2.out', onComplete: function () { if (loader) loader.remove(); root.classList.add('is-loaded'); } })
+      .fromTo('#gl', { opacity: 0 }, { opacity: 1, duration: 1.4, ease: 'power2.out' }, '<')
+      .add(function () { heroName.to(1, 1.4); }, '-=.7')
+      .to('.site-header > *', { opacity: 1, duration: 1, ease: 'power2.out', stagger: .06, clearProps: 'opacity' }, '<.5')
+      .to('.hero-sub, .hero-foot', { opacity: 1, duration: 1, ease: 'power2.out', stagger: .1 }, '<.1');
 
     /* (SCROLL) letter wave */
     gsap.to('.scroll-cue span', {
@@ -169,9 +222,13 @@
 
     /* Skill panels: gentle fade up */
     gsap.utils.toArray('.skill').forEach(function (sk) {
-      gsap.from(sk.querySelector('.skill-word'), {
-        opacity: 0, y: 30, duration: 1.4, ease: 'power3.out',
-        scrollTrigger: { trigger: sk, start: 'top 75%' }
+      var word = dissolver(sk.querySelector('.skill-word'));
+      ScrollTrigger.create({
+        trigger: sk, start: 'top 70%', end: 'bottom 30%',
+        onEnter: function () { word.to(1, 1.1); },
+        onEnterBack: function () { word.to(1, 1.1); },
+        onLeave: function () { word.to(0, .7); },
+        onLeaveBack: function () { word.to(0, .7); }
       });
       gsap.from(sk.querySelectorAll('.thumb'), {
         opacity: 0, y: 12, duration: 1, ease: 'power3.out', stagger: .05,
@@ -181,9 +238,11 @@
 
     /* Stack words: rise in */
     gsap.utils.toArray('.stack-list li').forEach(function (li) {
-      gsap.from(li, {
-        y: 20, opacity: 0, duration: 1.2, ease: 'power3.out',
-        scrollTrigger: { trigger: li, start: 'top 92%' }
+      var d = dissolver(li);
+      gsap.set(li, { y: 40 });
+      ScrollTrigger.create({
+        trigger: li, start: 'top 92%', once: true,
+        onEnter: function () { d.to(1, 1.1); gsap.to(li, { y: 0, duration: 1.2, ease: 'power3.out' }); }
       });
     });
 
@@ -194,7 +253,12 @@
     });
 
     /* Footer word */
-    gsap.from('.foot-word', { y: 20, opacity: 0, duration: 1.4, ease: 'power3.out', scrollTrigger: { trigger: '.foot-word', start: 'top 95%' } });
+    var footWord = dissolver(document.querySelector('.foot-word'));
+    ScrollTrigger.create({
+      trigger: '.foot-word', start: 'top 95%',
+      onEnter: function () { footWord.to(1, 1.3); },
+      onLeaveBack: function () { footWord.to(0, .6); }
+    });
 
     /* Showreel pill follows the cursor */
     var reel = document.getElementById('reel');
