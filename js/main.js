@@ -1,15 +1,12 @@
 /*
- * Interactions: smooth scroll, line/char reveals, cursor-following glitch slices,
- * thumbnail previews, showreel pill, achievements list.
+ * Interactions: smooth scroll, gentle reveals, thumbnail previews,
+ * showreel pill, achievements list.
  */
 (function () {
   var root = document.documentElement;
   var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var finePointer = window.matchMedia('(pointer: fine)').matches;
   var hasGsap = !!window.gsap;
-
-  // Grainy text filters: desktop only (they are expensive on phones)
-  if (!reduced && window.innerWidth >= 1024) root.setAttribute('data-text-filters', 'on');
 
   var yearEl = document.getElementById('year');
   if (yearEl) yearEl.textContent = new Date().getFullYear();
@@ -27,70 +24,11 @@
   renderList('ach-list', window.ACHIEVEMENTS);
   renderList('now-list', window.NOW);
 
-  /* ---------- Fit text to width ---------- */
-  function fit() {
-    document.querySelectorAll('[data-fit]').forEach(function (el) {
-      var cs = getComputedStyle(el);
-      var avail = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-      el.style.fontSize = '100px';
-      var target = el.querySelector('.g-base') || el;
-      var range = document.createRange();
-      range.selectNodeContents(target);
-      var w = range.getBoundingClientRect().width;
-      if (w > 0) el.style.fontSize = (100 * avail / w) + 'px';
-    });
-  }
-
   /* ---------- Rolling links ---------- */
   document.querySelectorAll('[data-roll]').forEach(function (a) {
     var txt = a.textContent.trim();
     a.innerHTML = '<span class="roll-in" data-text="' + esc(txt) + '">' + esc(txt) + '</span>';
   });
-
-  /* ---------- Glitch slices ---------- */
-  var glitches = [].slice.call(document.querySelectorAll('.glitch'));
-  glitches.forEach(function (g) {
-    var html = g.innerHTML;
-    g.innerHTML = '<span class="g-base">' + html + '</span><span class="g-slice" aria-hidden="true">' + html + '</span>';
-  });
-
-  /* ---------- Split chars for skill words ---------- */
-  document.querySelectorAll('[data-chars] .g-base').forEach(function (base) {
-    var out = '';
-    base.childNodes.forEach(function (n) {
-      if (n.nodeType === 3) {
-        n.textContent.trim().split('').forEach(function (c) {
-          out += c === ' ' ? ' ' : '<span class="char">' + esc(c) + '</span>';
-        });
-      } else if (n.nodeName === 'BR') out += '<br>';
-    });
-    base.innerHTML = out;
-  });
-
-  if (finePointer && !reduced) {
-    glitches.forEach(function (g) {
-      var state = { w: 0, tw: 0, raf: 0 };
-      function tick() {
-        state.w += (state.tw - state.w) * .18;
-        g.style.setProperty('--gw', state.w.toFixed(2) + 'px');
-        if (state.tw === 0 && state.w < .5) { g.classList.remove('is-cut'); state.raf = 0; return; }
-        state.raf = requestAnimationFrame(tick);
-      }
-      g.addEventListener('pointermove', function (e) {
-        var r = g.getBoundingClientRect();
-        var fs = parseFloat(getComputedStyle(g).fontSize);
-        g.style.setProperty('--gx', (e.clientX - r.left).toFixed(1) + 'px');
-        g.style.setProperty('--gy', ((Math.random() - .5) * fs * .12).toFixed(1) + 'px');
-        state.tw = fs * (.05 + Math.random() * .06);
-        g.classList.add('is-cut');
-        if (!state.raf) state.raf = requestAnimationFrame(tick);
-      });
-      g.addEventListener('pointerleave', function () {
-        state.tw = 0;
-        if (!state.raf) state.raf = requestAnimationFrame(tick);
-      });
-    });
-  }
 
   /* ---------- Line splitting ---------- */
   function splitLines(el) {
@@ -156,7 +94,6 @@
   fontsReady.then(boot);
 
   function boot() {
-    fit();
     var splits = [].slice.call(document.querySelectorAll('[data-split]'));
     splits.forEach(splitLines);
 
@@ -164,7 +101,6 @@
     window.addEventListener('resize', function () {
       clearTimeout(resizeT);
       resizeT = setTimeout(function () {
-        fit();
         splits.forEach(splitLines);
         if (hasGsap) { gsap.set('.line', { yPercent: 0 }); ScrollTrigger.refresh(); }
       }, 200);
@@ -196,6 +132,7 @@
 
     /* Intro: page fade + header */
     gsap.from('.site-header > *', { opacity: 0, y: -10, duration: 1, ease: 'expo.out', stagger: .06, delay: .2, clearProps: 'opacity,transform' });
+    gsap.from('.hero-name, .hero-sub', { opacity: 0, y: 24, duration: 1.6, ease: 'power3.out', stagger: .12, delay: .15 });
     gsap.from('.hero-foot', { opacity: 0, duration: 1.2, delay: .6 });
 
     /* (SCROLL) letter wave */
@@ -216,19 +153,14 @@
       gsap.from(el, { opacity: 0, y: 12, duration: 1, ease: 'expo.out', scrollTrigger: { trigger: el, start: 'top bottom-=20' } });
     });
 
-    /* Skill words: char rise + slow parallax */
+    /* Skill panels: gentle fade up */
     gsap.utils.toArray('.skill').forEach(function (sk) {
-      var chars = sk.querySelectorAll('.char');
-      gsap.from(chars, {
-        yPercent: 100, opacity: 0, duration: 1.1, ease: 'expo.out', stagger: .025,
+      gsap.from(sk.querySelector('.skill-word'), {
+        opacity: 0, y: 30, duration: 1.4, ease: 'power3.out',
         scrollTrigger: { trigger: sk, start: 'top 75%' }
       });
-      gsap.fromTo(sk.querySelector('.skill-word'), { y: '-6vh' }, {
-        y: '10vh', ease: 'none',
-        scrollTrigger: { trigger: sk, start: 'top bottom', end: 'bottom top', scrub: true }
-      });
       gsap.from(sk.querySelectorAll('.thumb'), {
-        opacity: 0, y: 20, duration: .9, ease: 'expo.out', stagger: .05,
+        opacity: 0, y: 12, duration: 1, ease: 'power3.out', stagger: .05,
         scrollTrigger: { trigger: sk, start: 'top 55%' }
       });
     });
@@ -236,7 +168,7 @@
     /* Stack words: rise in */
     gsap.utils.toArray('.stack-list li').forEach(function (li) {
       gsap.from(li, {
-        yPercent: 40, opacity: 0, duration: 1.2, ease: 'expo.out',
+        y: 20, opacity: 0, duration: 1.2, ease: 'power3.out',
         scrollTrigger: { trigger: li, start: 'top 92%' }
       });
     });
@@ -248,7 +180,7 @@
     });
 
     /* Footer word */
-    gsap.from('.foot-word', { yPercent: 30, opacity: 0, duration: 1.4, ease: 'expo.out', scrollTrigger: { trigger: '.foot-word', start: 'top 95%' } });
+    gsap.from('.foot-word', { y: 20, opacity: 0, duration: 1.4, ease: 'power3.out', scrollTrigger: { trigger: '.foot-word', start: 'top 95%' } });
 
     /* Showreel pill follows the cursor */
     var reel = document.getElementById('reel');
